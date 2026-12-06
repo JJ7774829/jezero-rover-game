@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Jezero data converter</title>
+<style>body{background:#111;color:#eee;font:14px monospace;padding:20px} canvas{width:45%;border:1px solid #555;margin:4px;image-rendering:auto}</style></head>
+<body>
+<h2>Jezero DEM + orthoimage converter (one-time tool, not part of the game)</h2>
+<p>Inputs (../source-data/):<br>
+ • USGS Mars 2020 TRN CTX DTM, 20 m/px — JEZ_ctx_B_soc_008_DTM_MOLAtopography_DeltaGeoid_20m_Eqc_latTs0_lon0.tif<br>
+ • USGS Mars 2020 TRN CTX orthomosaic, 6 m/px — JEZ_ctx_B_soc_008_orthoMosaic_6m_Eqc_latTs0_lon0.tif<br>
+ • MOLA MEGDR 128 px/deg (rows 3200–3366 of megt44n000hb.img) to fill the rest of the crater<br>
+Outputs (../assets/): jezero_height.bin (Uint16 heights), jezero_info.json, jezero_color.jpg (2048), jezero_color_hi.jpg (4096), jezero_map.jpg (1024)</p>
+<button onclick="convert()">Convert</button>
+<pre id="log"></pre>
+<div id="previews"></div>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+<script>
+const log = (...a) => { document.getElementById('log').textContent += a.join(' ') + '\n'; console.log(...a); };
+const R = 3396190, D2R = Math.PI / 180;
+// ---- Game frame: square centered on Jezero Crater ----
+const LAT0 = 18.32, LON0 = 77.70;        // crater center (measured from the MOLA/CTX bowl)
+const SIZE_M = 56000;                     // 56 km square (crater is ~45-48 km wide)
+const NH = 2048;                          // heightmap resolution
+const COS0 = Math.cos(LAT0 * D2R);
+const toLL = (e, n) => ({ lon: LON0 + e / (R * COS0) / D2R, lat: LAT0 + n / R / D2R });
+const pxToEN = (i, j, N) => ({ e: -SIZE_M / 2 + (i + 0.5) * SIZE_M / N, n: SIZE_M / 2 - (j + 0.5) * SIZE_M / N });
+
+async function loadTiff(f) {
+  const tiff = await GeoTIFF.fromArrayBuffer(await (await fetch('../source-data/' + f)).arrayBuffer());
+  const img = await tiff.getImage(); const ras = await img.readRasters({ interleave: true });
+  return { w: img.getWidth(), h: img.getHeight(), ox: img.getOrigin()[0], oy: img.getOrigin()[1], res: img.getResolution()[0], data: ras, nodata: img.getGDALNoData() };
+}
+// bilinear sample of a GeoTIFF at lon/lat; returns NaN where there is no data
+function sampleTiff(t, lon, lat, isNo) {
+  const fx = (lon * D2R * R - t.ox) / t.res - 0.5, fy = (t.oy - lat * D2R * R) / t.res - 0.5;
+  const ix = Math.floor(fx), iy = Math.floor(fy);
+  if (ix < 0 || iy < 0 || ix >= t.w - 1 || iy >= t.h - 1) return NaN;
+  const tx = fx - ix, ty = fy - iy, k = iy * t.w + ix, d = t.data;
+  const a = d[k], b = d[k + 1], c = d[k + t.w], e = d[k + t.w + 1];
+  if (isNo(a) || isNo(b) || isNo(c) || isNo(e)) return NaN;
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty;
+}
+async function loadMola() {
+  const buf = await (await fetch('../source-data/mola_rows3200_3366.bin')).arrayBuffer();
+  const dv = new DataView(buf), rows = buf.byteLength / 23040, W = 11520, data = new Float32Array(rows * W);
+  for (let i = 0; i < rows * W; i++) data[i] = dv.getInt16(i * 2, false);
+  return { rows, W, data, row0: 3200 };
+}
+function sampleMola(m, lon, lat) { // bicubic (Catmull-Rom) so the coarse MOLA grid looks smooth
+  const fx = lon * 128 - 0.5, fy = (44 - lat) * 128 - 0.5 - m.row0, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, d = m.data;
+  const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+  const row = (y) => { const k = (iy + y) * m.W + ix; return cr(d[k - 1], d[k], d[k + 1], d[k + 2], tx); };
+  return cr(row(-1), row(0), row(1), row(2), ty);
+}
+async function save(name, blob) { const r = await fetch('/save?name=' + name, { method: 'POST', body: blob }); log('saved', name, r.status, (blob.size / 1e6).toFixed(2) + ' MB'); }
+function canvasBlob(c, q) { return new Promise(r => c.toBlob(r, 'image/jpeg', q)); }
+function smooth(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+
+window.convert = async function () {
+  log('loading DTM…'); const dtm = await loadTiff('jezero_dtm_20m.tif'); log('DTM', dtm.w, dtm.h);
+  log('loading MOLA rows…'); const mola = await loadMola();
+  const isNoD = (v) => !(v > -1e5);
+  // 1) heights: DTM where available (feathered ~1.5 km at its edges), MOLA elsewhere
+  const H = new Float32Array(NH * NH), W = new Float32Array(NH * NH);
+  for (let j = 0; j < NH; j++) for (let i = 0; i < NH; i++) {
+    const { e, n } = pxToEN(i, j, NH), { lon, lat } = toLL(e, n);
+    const m = sampleMola(mola, lon, lat), d = sampleTiff(dtm, lon, lat, isNoD);
+    H[j * NH + i] = m; W[j * NH + i] = isNaN(d) ? 0 : 1;
+    if (!isNaN(d)) H[j * NH + i] = d;     // temporarily store DTM value
+  }
+  // feather: distance (in pixels) from any no-DTM pixel, computed with a quick two-pass chamfer
+  const dist = new Float32Array(NH * NH);
+  for (let k = 0; k < NH * NH; k++) dist[k] = W[k] ? 1e9 : 0;
+  for (let j = 0; j < NH; j++) for (let i = 0; i < NH; i++) { const k = j * NH + i; if (i > 0) dist[k] = Math.min(dist[k], dist[k - 1] + 1); if (j > 0) dist[k] = Math.min(dist[k], dist[k - NH] + 1); }
+  for (let j = NH - 1; j >= 0; j--) for (let i = NH - 1; i >= 0; i--) { const k = j * NH + i; if (i < NH - 1) dist[k] = Math.min(dist[k], dist[k + 1] + 1); if (j < NH - 1) dist[k] = Math.min(dist[k], dist[k + NH] + 1); }
+  const FEATHER = 1500 / (SIZE_M / NH);
+  let mn = 1e9, mx = -1e9;
+  for (let j = 0; j < NH; j++) for (let i = 0; i < NH; i++) {
+    const k = j * NH + i; const { e, n } = pxToEN(i, j, NH), { lon, lat } = toLL(e, n);
+    const m = sampleMola(mola, lon, lat), w = smooth(dist[k] / FEATHER);
+    H[k] = w > 0 ? H[k] * w + m * (1 - w) : m; W[k] = w;
+    if (H[k] < mn) mn = H[k]; if (H[k] > mx) mx = H[k];
+  }
+  log('elevation range (m):', mn.toFixed(0), mx.toFixed(0));
+  const U = new Uint16Array(NH * NH); for (let k = 0; k < NH * NH; k++) U[k] = Math.round((H[k] - mn) * 20); // 5 cm steps
+  await save('jezero_height.bin', new Blob([U.buffer]));
+  await save('jezero_info.json', new Blob([JSON.stringify({ size: NH, sizeMeters: SIZE_M, minElevation: mn, maxElevation: mx, heightScale: 0.05, lat0: LAT0, lon0: LON0,
+    sources: ['USGS Astrogeology Mars 2020 TRN CTX DTM 20 m (JEZ_ctx_B_soc_008)', 'MOLA MEGDR 128 ppd (NASA/GSFC, PDS Geosciences)', 'USGS Mars 2020 TRN CTX orthomosaic 6 m (NASA/JPL-Caltech/MSSS/USGS)'] })]));
+  // 2) color texture from the CTX orthomosaic (grayscale) + Mars color grading; hillshade fill outside its coverage
+  log('loading orthomosaic…'); const ort = await loadTiff('jezero_ortho_6m.tif'); log('ortho', ort.w, ort.h);
+  const isNoO = (v) => v === 0;
+  const hAt = (e, n) => { const fx = (e + SIZE_M / 2) / SIZE_M * NH - 0.5, fy = (SIZE_M / 2 - n) / SIZE_M * NH - 0.5; const i = Math.max(0, Math.min(NH - 2, Math.floor(fx))), j = Math.max(0, Math.min(NH - 2, Math.floor(fy))); const tx = Math.min(1, Math.max(0, fx - i)), ty = Math.min(1, Math.max(0, fy - j)), k = j * NH + i; return (H[k] * (1 - tx) + H[k + 1] * tx) * (1 - ty) + (H[k + NH] * (1 - tx) + H[k + NH + 1] * tx) * ty; };
+  // ortho brightness statistics (for normalizing contrast)
+  let s = 0, s2 = 0, c = 0; for (let k = 0; k < ort.data.length; k += 97) { const v = ort.data[k]; if (v) { s += v; s2 += v * v; c++; } }
+  const mean = s / c, sd = Math.sqrt(s2 / c - mean * mean); log('ortho mean', mean.toFixed(1), 'sd', sd.toFixed(1));
+  // Mars palette: dark basalt → rusty brown → butterscotch → pale dust
+  const pal = [[0.0, [52, 34, 26]], [0.3, [112, 66, 42]], [0.55, [168, 104, 64]], [0.8, [206, 150, 102]], [1.0, [236, 204, 166]]];
+  const palette = (t) => { t = Math.max(0, Math.min(1, t)); for (let q = 1; q < pal.length; q++) if (t <= pal[q][0]) { const a = pal[q - 1], b = pal[q], u = (t - a[0]) / (b[0] - a[0]); return [a[1][0] + (b[1][0] - a[1][0]) * u, a[1][1] + (b[1][1] - a[1][1]) * u, a[1][2] + (b[1][2] - a[1][2]) * u]; } return pal[pal.length - 1][1]; };
+  for (const [name, N, q] of [['jezero_color_hi.jpg', 4096, 0.85], ['jezero_color.jpg', 2048, 0.85], ['jezero_map.jpg', 1024, 0.88]]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = N; const ctx = cv.getContext('2d'); const img = ctx.createImageData(N, N);
+    const px = SIZE_M / N, sub = Math.max(1, Math.round(px / 6 / 1.5));
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const { e, n } = pxToEN(i, j, N);
+      // average a few ortho samples inside this output pixel (anti-aliasing)
+      let acc = 0, cnt = 0;
+      for (let sy = 0; sy < sub; sy++) for (let sx = 0; sx < sub; sx++) { const ll = toLL(e + ((sx + 0.5) / sub - 0.5) * px, n + ((sy + 0.5) / sub - 0.5) * px); const v = sampleTiff(ort, ll.lon, ll.lat, isNoO); if (!isNaN(v)) { acc += v; cnt++; } }
+      // hillshade from the heights (sun from the north-west, like the orbital photo)
+      const sp = Math.max(px, 120), dx = (hAt(e + sp, n) - hAt(e - sp, n)) / (2 * sp), dy = (hAt(e, n + sp) - hAt(e, n - sp)) / (2 * sp);
+      const nx = -dx * 2.2, ny = -dy * 2.2, nz = 1, l = Math.hypot(nx, ny, nz);
+      const shade = Math.max(0, (nx * -0.55 + ny * 0.45 + nz * 0.7) / l / 0.94);
+      const elev = (hAt(e, n) - mn) / (mx - mn);
+      let t;
+      const kk = Math.min(NH - 1, Math.floor((SIZE_M / 2 - n) / SIZE_M * NH)) * NH + Math.min(NH - 1, Math.floor((e + SIZE_M / 2) / SIZE_M * NH));
+      const grain = (Math.sin(e * 0.013 + Math.sin(n * 0.011) * 3) + Math.sin(n * 0.017 + Math.sin(e * 0.007) * 2)) * 0.025 + (Math.random() - 0.5) * 0.06;
+      const fill = 0.44 + (shade - 0.75) * 1.1 + (elev - 0.45) * 0.35 + grain;
+      if (cnt) { const ov = 0.5 + ((acc / cnt) - mean) / (sd * 4.2); const w = (cnt / (sub * sub)) * W[kk]; t = ov * w + fill * (1 - w); }
+      else t = fill;
+      const col = palette(t), o = (j * N + i) * 4;
+      img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    await save(name, await canvasBlob(cv, q));
+    if (N === 1024) { cv.style.width = '45%'; document.getElementById('previews').appendChild(cv); }
+  }
+  // preview of the heightmap
+  const pc = document.createElement('canvas'); pc.width = pc.height = 512; const px2 = pc.getContext('2d'), pim = px2.createImageData(512, 512);
+  for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) { const v = (H[(j * 4) * NH + i * 4] - mn) / (mx - mn) * 255, o = (j * 512 + i) * 4; pim.data[o] = v; pim.data[o + 1] = v * (0.5 + 0.5 * W[(j * 4) * NH + i * 4]); pim.data[o + 2] = v; pim.data[o + 3] = 255; }
+  px2.putImageData(pim, 0, 0); document.getElementById('previews').appendChild(pc);
+  log('DONE');
+  return { mn, mx };
+};
+</script>
+</body></html>

@@ -1,0 +1,16 @@
+# dependencies / build output (none are needed: the game has no build step)
+node_modules/
+
+# work files that are not part of the game
+screenshots/
+source-data/
+mockups/
+assets/reference/
+.claude/
+
+# OS / editor junk
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+*.log
