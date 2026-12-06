@@ -4062,6 +4062,9 @@ function swapInRover(hi, lo) {
   nr.root.position.copy(old.root.position); nr.root.quaternion.copy(old.root.quaternion);
   nr.head.visible = old.head.visible;
   scene.remove(old.root); scene.add(nr.root);
+  // [EXTRA FEATURE] the robotic arm is built once and hangs on the rover body. On the web the detailed model can finish
+  // downloading AFTER the arm was built, so move the arm onto the new body (otherwise it vanishes with the old one)
+  if (old.arm) nr.chassis.add(old.arm.root);
   Object.assign(world.rover, nr);
   updateRoverPose(1, 0); registerMaterials();
   // [EXTRA FEATURE] baked ambient occlusion: the light copy is used as the blocker (faster); phones bake only the light copy, with fewer rays
@@ -7641,7 +7644,7 @@ function newMission(mode, quietStart) {
   saveT = 0;
   // control hints: shown for the first ~10 s of a mission on computers (never on phones), then hidden; H shows them again
   $('keyhint').style.opacity = (!touchUI() && settings.dHints) ? 1 : 0; clearTimeout(keyhintT); keyhintT = setTimeout(() => $('keyhint').style.opacity = 0, 10000);   // key hints fade; H brings them back
-  if (settings.quality === 'auto' && !autoDetect.done) startAutoDetect();
+  if (settings.quality === 'auto' && !autoDetect.done && !Store.get('autoQ')) startAutoDetect();   // already tested on this device: no re-test (it rebuilds the graphics = stutter)
 }
 /* ----------------------------------------------------------------------------
    [TIMER] + [SCORING] MISSION ENDINGS (Mission Mode only — Free Roam has no timer and no ending)
@@ -7828,7 +7831,7 @@ function updateAutoDetect(dt) {
   else if (fps > 55 && i < top && autoDetect.phase === 0) next = Q_ORDER[i + 1];
   autoDetect.phase++;
   if (next && autoDetect.phase < 3) applyQuality(next);
-  else { autoDetect.active = false; autoDetect.done = true; toast('GRAPHICS', `Auto-selected ${qualityName.toUpperCase()} quality (${Math.round(fps)} fps). Change it in Settings.`); }
+  else { autoDetect.active = false; autoDetect.done = true; Store.set('autoQ', qualityName); toast('GRAPHICS', `Auto-selected ${qualityName.toUpperCase()} quality (${Math.round(fps)} fps). Change it in Settings.`); }
 }
 function onResize() {
   const w = innerWidth, h = innerHeight;
@@ -8021,10 +8024,14 @@ async function init() {
     bakeDtmNormals(); buildRocks(); addHeroColliders(); placeRockFeatures(); buildWorldObjects(); buildHiddenThings(); buildNavGrid();
     await loadOuterColor(); buildOuterBlocks();   // the land around Jezero (MOLA + Viking)
     setLoad(0.55, 'Building 3D terrain…');
-    const startQ = settings.quality === 'auto' ? (isMobileGPU ? deviceQuality() : 'medium') : settings.quality;
+    const startQ = settings.quality === 'auto' ? (Store.get('autoQ') || (isMobileGPU ? deviceQuality() : 'medium')) : settings.quality;   // [EXTRA FEATURE] Auto remembers what it picked last time
     await applyQuality(startQ, (p) => setLoad(0.55 + p * 0.4));
-    setLoad(0.97, 'Preparing mission control…');
-    drawMinimapBase(); loadJezeroImage(); buildCompass(); loadNasaRover(); loadScannedRocks(); loadRockFeatures(); registerMaterials();
+    // [EXTRA FEATURE] wait here for NASA's rover model (up to 25 s). On the web it used to finish downloading DURING play,
+    // and swapping it in froze the game for a moment; now that happens behind the loading screen
+    setLoad(0.96, 'Loading NASA\'s Perseverance model…');
+    await Promise.race([loadNasaRover(), new Promise((r) => setTimeout(r, 25000))]);
+    setLoad(0.98, 'Preparing mission control…');
+    drawMinimapBase(); loadJezeroImage(); buildCompass(); loadScannedRocks(); loadRockFeatures(); registerMaterials();
     resetIngenuity(); resetAlien(); randomizeH2(); updateRoverPose(1, 0);
     $('fps').classList.toggle('hidden', !settings.fps);
     $('hs-val').textContent = saved.highScore;
