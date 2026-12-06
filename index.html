@@ -828,6 +828,37 @@ body.show-hint:not(.touchui) #keyhint{display:block}
   #hud .cue{padding:12px 34px!important;font-size:14px!important}
 }
 @media (max-height: 520px){ #mpanel{top:64px} #mp-list li:nth-child(n+5){display:none} .mopts .opt{min-height:40px} }
+/* [EXTRA FEATURE] SIDEWAYS PHONES (short screens): the main menu and pause menu used to be centred vertically, so on a
+   ~360 px tall screen they spilled off the top AND the bottom (title cut off, Credits/Back unreachable, "NASA · JPL"
+   on top of the list). Now: start at the top, smaller title, no extra lines, the long "More" list in 2 columns,
+   and the panel scrolls if it still doesn't fit. */
+@media (max-height: 520px){
+  #menu .mglass,#pause .mglass{justify-content:flex-start!important;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+    padding:max(16px,env(safe-area-inset-top,0px)) 20px 18px 40px!important}
+  #menu .mglass::-webkit-scrollbar,#pause .mglass::-webkit-scrollbar{display:none}
+  #menu .eyebrow,#menu .mloc,#menu .mfoot,#pause .mfoot,#pause .eyebrow{display:none!important}
+  /* while paused the game HUD (clock, notices, minimap) used to show through the menu text */
+  body:has(#pause.open) #hud,body:has(#pause.open) #toasts,body:has(#pause.open) #roam-clock,body:has(#pause.open) #float-layer{opacity:0!important;pointer-events:none}
+  #menu,#pause{background:linear-gradient(90deg,rgba(5,6,8,.82) 0%,rgba(5,6,8,.55) 42%,rgba(5,6,8,0) 72%)!important}   /* darker behind the text: readable on bright sand */
+  .mtitle{font-size:40px!important;margin:0!important;letter-spacing:.12em!important} .ptitle{font-size:32px!important}
+  .msub{font-size:15px}
+  .mopts,#pause .mopts{margin-top:10px} .mopts .opt{font-size:16px;min-height:40px;padding-top:6px;padding-bottom:6px}
+  .mopts .opt.small,.mopts .opt.back{font-size:14px}
+  .mopts .opt:nth-child(n+4){color:rgba(226,231,237,.6)}   /* lower options were too faint to read on a phone */
+  #menu-more:not(.hidden){display:grid;grid-template-columns:repeat(2,max-content);column-gap:48px}
+  #menu-more .opt.back{grid-column:1 / -1}
+  #menu-hsw{top:max(14px,env(safe-area-inset-top,0px))!important;right:max(18px,env(safe-area-inset-right,0px))!important}
+}
+/* very short sideways phones: rover console in 3 columns, so all 11 buttons fit without scrolling */
+@media (max-height: 430px) and (min-width: 600px){ body.touchui #sheet .grid{grid-template-columns:1fr 1fr 1fr!important;column-gap:18px} body.touchui #sheet .tile{padding:8px 4px!important;min-height:42px} body.touchui #sheet .tile:nth-last-child(2){border-bottom:1px solid rgba(255,255,255,.08)!important} }
+.xclose{display:none}
+body.touchui .xclose{display:flex;align-items:center;justify-content:center;position:fixed;z-index:5;top:max(10px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));
+  width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(8,9,12,.55);color:#eef0f2;font-size:18px;line-height:1;padding:0;cursor:pointer}
+/* touchscreens have no real "hover": a tapped option used to stay lit next to the selected one (two items looked selected) */
+@media (hover: none){
+  .mopts .opt:hover:not(:focus):not(.primary){color:rgba(226,231,237,.52);text-shadow:none}
+  .mopts .opt:hover:not(:focus):not(.primary)::before,.mopts .opt:hover:not(:focus):not(.primary)::after{opacity:0}
+}
 /* [EXTRA FEATURE] minimal world labels + edge chevrons (monochrome; red only for hazards) */
 #wlabels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 #wlabels .wl{position:absolute;left:0;top:0;white-space:nowrap;font:300 11.5px/1 var(--mono);letter-spacing:.16em;color:rgba(240,243,246,.92);text-shadow:0 0 6px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.9);opacity:0;will-change:transform,opacity;padding-bottom:6px}
@@ -7180,6 +7211,9 @@ function closeAllScreens() { while (screenStack.length) $(screenStack.pop()).cla
 function openModal(id) { if (game.state === 'playing') game.state = 'modal'; openScreen(id); }
 function pauseGame() { game.state = 'paused'; openScreen('pause'); }
 function resumeGame() { closeAllScreens(); game.state = 'playing'; clock.getDelta(); updateTouchButtons(); }
+// [EXTRA FEATURE] touchscreens: every panel with a Back button also gets a small ✕ pinned to its top-right corner,
+//   so you don't have to scroll to the bottom of a long page (Settings is ~10 screens tall on a sideways phone) to leave it
+document.querySelectorAll('.screen .card').forEach(card => { if (card.querySelector('[data-back]')) card.insertAdjacentHTML('afterbegin', '<button class="xclose" data-back aria-label="Close">✕</button>'); });
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => { Sound.click(); back(); }));
 const on = (id, fn) => $(id).addEventListener('click', () => { Sound.init(); Sound.click(); fn(); });
 on('btn-start', () => { Store.del('mission'); newMission('mission'); });   // [RESET] a NEW mission deletes the old mission save
@@ -8058,11 +8092,31 @@ document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !e.t
   }, { passive: true });
 })();
 
+// ---- [EXTRA FEATURE] iPhone/iPad SILENT SWITCH: Safari treats web-game sound like a ringtone, so with the ring/silent switch
+//   on silent the game was completely quiet (videos still play). Two fixes: tell Safari this is "playback" audio (iOS 17+),
+//   and on older iOS keep a tiny SILENT looping <audio> element playing, which switches the page to media-style sound.
+function silentWavUrl() {
+  const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);   // 8-bit silence = 128, half a second at 8 kHz
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older browsers */ }
+let iosSilentEl = null;
+function iosPlaybackAudio() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!iOS || navigator.audioSession) return;   // iOS 17+ is handled by audioSession above
+  if (!iosSilentEl) { iosSilentEl = new Audio(silentWavUrl()); iosSilentEl.loop = true; iosSilentEl.setAttribute('playsinline', ''); iosSilentEl.setAttribute('x-webkit-airplay', 'deny'); }
+  if (iosSilentEl.paused) iosSilentEl.play().catch(() => {});
+}
 // ---- iPhone: sound is blocked until a real tap (touchend/click) — unlock it then, and again after a phone call / app switch
 function unlockAudio() {
   Sound.init(); const c = Sound.ctx; if (!c) return;
   if (c.state !== 'running') c.resume().catch(() => {});
   try { const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } catch (e) { /* ignore */ }
+  iosPlaybackAudio();
   if (c.state === 'running') for (const ev of ['touchend', 'click', 'keydown']) removeEventListener(ev, unlockAudio, true);
 }
 for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, unlockAudio, true);

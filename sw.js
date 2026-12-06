@@ -7,7 +7,7 @@
    - When a new version of this file is found, it takes over right away (skipWaiting + clients.claim)
      and the page reloads itself once (see the registration code at the end of index.html).
    ============================================================================ */
-const CACHE_VERSION = 'jezero-v11';   // v11: subtle telemetry scoring feedback; v10: depot ring + tube spot outlines + tube glint; v9: brighter target rings + map marks; v4: network-first for all game files (new depot, lander, arm); v3: land around Jezero
+const CACHE_VERSION = 'jezero-v12';   // v12: phone menu layout + iPhone silent-switch sound; v11: subtle telemetry scoring feedback; v10: depot ring + tube spot outlines + tube glint; v9: brighter target rings + map marks; v4: network-first for all game files (new depot, lander, arm); v3: land around Jezero
 // small core files saved during install (the big ones are saved the first time the game asks for them)
 const CORE = [
   './', './index.html', './manifest.webmanifest',
