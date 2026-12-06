@@ -1512,8 +1512,8 @@ const SMALL_CRATERS = [
 ];
 
 // Rover driving numbers
-// [NAVIGATION] maxSpeed raised from 11 to 16 m/s so crossing the crater doesn't drag (still feels heavy: gentle acceleration).
-const DRIVE = { maxSpeed: 16, reverseMax: 6, accel: 7.5, brake: 18, drag: 3.5, turnRate: 1.7 };
+// [NAVIGATION] Mission top speed: 9.83 m/s = 22 mph (35 km/h). Free Roam has its own speed setting (ROAM_SPEED).
+const DRIVE = { maxSpeed: 9.83, reverseMax: 6, accel: 7.5, brake: 18, drag: 3.5, turnRate: 1.7 };
 // [EXTRA FEATURE] Free Roam speed limit: players choose their own top speed (m/s) in Settings or with [ and ].
 //   Mission Mode always uses DRIVE.maxSpeed so scores stay fair.
 const ROAM_SPEED = { min: 6, max: 40, step: 2 };
@@ -4576,7 +4576,7 @@ const KEYMAP = [
   // ---- Free Roam
   { group: 'Free Roam', keys: ['BracketLeft', 'BracketRight'], label: 'Lower / raise your speed limit',
     run: (code) => {
-      if (isMission()) { toast('SPEED LIMIT', 'Mission Mode uses a fixed top speed (' + DRIVE.maxSpeed + ' m/s)'); return; }
+      if (isMission()) { toast('SPEED LIMIT', 'Mission Mode uses a fixed top speed (22 mph · ' + DRIVE.maxSpeed + ' m/s)'); return; }
       settings.roamSpeed = clamp(settings.roamSpeed + (code === 'BracketRight' ? ROAM_SPEED.step : -ROAM_SPEED.step), ROAM_SPEED.min, ROAM_SPEED.max); saveSettings();
       toast('SPEED LIMIT', settings.roamSpeed + ' m/s'); } },
 ];
