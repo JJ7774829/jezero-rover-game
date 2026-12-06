@@ -7,7 +7,7 @@ Or switch to **Free Roam** and explore the crater and the land around it with no
 
 Runs in the browser on computers, Chromebooks, phones and tablets. No install, no build step.
 
-**Play:** open `index.html` through a web server (GitHub Pages, or `serve.ps1` locally; see below).
+**Play now: https://jj7774829.github.io/jezero-rover-game/** (Chrome or Edge recommended; first load downloads about 25 MB).
 
 ## How to play
 
