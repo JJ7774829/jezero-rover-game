@@ -7,7 +7,7 @@
    - When a new version of this file is found, it takes over right away (skipWaiting + clients.claim)
      and the page reloads itself once (see the registration code at the end of index.html).
    ============================================================================ */
-const CACHE_VERSION = 'jezero-v15';   // v15: Mission top speed 22 mph; v14: arm no longer disappears on the web, rover model loads before play, Auto graphics remembered; v13: phone HUD no longer overlaps, rover console hides the layers behind it; v12: phone menu layout + iPhone silent-switch sound; v11: subtle telemetry scoring feedback; v10: depot ring + tube spot outlines + tube glint; v9: brighter target rings + map marks; v4: network-first for all game files (new depot, lander, arm); v3: land around Jezero
+const CACHE_VERSION = 'jezero-v16';   // v16: one Speed limit (40 m/s) for Mission + Free Roam; v15: Mission 22 mph; v14: arm no longer disappears on the web, rover model loads before play, Auto graphics remembered; v13: phone HUD no longer overlaps, rover console hides the layers behind it; v12: phone menu layout + iPhone silent-switch sound; v11: subtle telemetry scoring feedback; v10: depot ring + tube spot outlines + tube glint; v9: brighter target rings + map marks; v4: network-first for all game files (new depot, lander, arm); v3: land around Jezero
 // small core files saved during install (the big ones are saved the first time the game asks for them)
 const CORE = [
   './', './index.html', './manifest.webmanifest',

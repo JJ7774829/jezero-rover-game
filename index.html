@@ -907,7 +907,7 @@ body.camview #armBtn{display:none!important}
   <div id="objective" class="hidden"><div class="lbl">OBJECTIVE</div>
     <div class="r" id="obj-tr"><span>Scan science targets</span><span id="obj-t">0 / 4</span></div>
     <div class="r" id="obj-sr"><span>Deliver samples</span><span id="obj-s">0 / 5</span></div></div>
-  <!-- [EXTRA FEATURE] speed meter: current speed vs. the top speed (Free Roam: your own limit, [ and ] to change) -->
+  <!-- [EXTRA FEATURE] speed meter: current speed vs. your Speed limit ([ and ] or Settings to change, both modes) -->
   <div id="speedo" class="pnl"><span id="spd-val" class="mono">0.0</span><span class="lbl">M/S</span><div id="spd-bar"><i id="spd-fill"></i></div><span id="spd-lim" class="mono">LIMIT 16</span></div>
   <div id="batt" class="pnl hidden"><div class="row"><span class="lbl">POWER</span><span id="batt-val">100% ▲</span></div><div id="battery"><div id="battery-fill"></div></div><div class="ticks"></div></div>
   <div id="telem" class="pnl hidden">
@@ -1116,7 +1116,7 @@ body.camview #armBtn{display:none!important}
     <div id="pad-remap"></div>
     <div class="set-row"><span>Button layout</span><button class="btn small" id="pad-reset">Reset to default</button></div>
     <h3 class="set-h">Graphics &amp; sound</h3>
-    <div class="set-row"><span>Free Roam speed limit <small style="color:var(--dim)" id="set-roam-lbl">16 m/s</small></span><input type="range" id="set-roam" min="6" max="40" step="2"></div>
+    <div class="set-row"><span>Speed limit <small style="color:var(--dim)" id="set-roam-lbl">40 m/s</small></span><input type="range" id="set-roam" min="6" max="40" step="2"></div>
     <div class="set-row"><span>Graphics quality</span><select id="set-quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="performance">Performance (120 FPS)</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
     <div class="set-row"><span>Frame rate <small style="color:var(--dim)" id="set-hz-lbl">screen: measuring…</small></span><select id="set-fpscap"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS</option><option value="0">Unlimited</option></select></div>
     <div class="set-row"><span>Dynamic resolution <small style="color:var(--dim)">(lowers sharpness a little instead of lagging)</small></span><input type="checkbox" id="set-dynres"></div>
@@ -1512,12 +1512,12 @@ const SMALL_CRATERS = [
 ];
 
 // Rover driving numbers
-// [NAVIGATION] Mission top speed: 9.83 m/s = 22 mph (35 km/h). Free Roam has its own speed setting (ROAM_SPEED).
-const DRIVE = { maxSpeed: 9.83, reverseMax: 6, accel: 7.5, brake: 18, drag: 3.5, turnRate: 1.7 };
-// [EXTRA FEATURE] Free Roam speed limit: players choose their own top speed (m/s) in Settings or with [ and ].
-//   Mission Mode always uses DRIVE.maxSpeed so scores stay fair.
+// [NAVIGATION] DRIVE.maxSpeed (16 m/s) is only the reference for engine sound, dust and acceleration. The real top speed is the player's Speed limit below.
+const DRIVE = { maxSpeed: 16, reverseMax: 6, accel: 7.5, brake: 18, drag: 3.5, turnRate: 1.7 };
+// [EXTRA FEATURE] Speed limit: players choose their own top speed (6–40 m/s, default 40) in Settings or with [ and ].
+//   It works the same in Mission Mode and Free Roam.
 const ROAM_SPEED = { min: 6, max: 40, step: 2 };
-const topSpeed = () => isMission() ? DRIVE.maxSpeed : settings.roamSpeed;
+const topSpeed = () => settings.roamSpeed;   // [NAVIGATION] same Speed limit in both modes
 
 // [EXTRA FEATURE] Power system numbers (battery % per second unless noted)
 const POWER = { rtgCharge: 0.32, depotCharge: 1.6, driveDrain: 0.42, uphillExtra: 0.9, sandMult: 1.6,
@@ -1609,7 +1609,7 @@ const DEVICE = detectDevice(navigator.userAgent || '', navigator.maxTouchPoints 
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;   // has a touch screen at all (touchscreen laptops too)
 const isMobileGPU = DEVICE.mobile;                                              // phone/tablet: strict graphics-memory budget
 const settings = Object.assign({
-  controls: 'both', layout: 'auto', roamSpeed: 16, markers: 'subtle', anim: 'full', padSens: 100, padInvert: false, padRumble: true, padMap: {}, northUp: 'up', quality: 'auto', fps: false, fpsCap: 60, dynRes: true, renderScale: isMobileGPU ? 85 : 100, sharpen: 40, aa: 'on', music: 35, sfx: 75, mute: false, storms: 'on', roamPower: 'off', dRoamClock: true, sens: 100,
+  controls: 'both', layout: 'auto', roamSpeed: 40, markers: 'subtle', anim: 'full', padSens: 100, padInvert: false, padRumble: true, padMap: {}, northUp: 'up', quality: 'auto', fps: false, fpsCap: 60, dynRes: true, renderScale: isMobileGPU ? 85 : 100, sharpen: 40, aa: 'on', music: 35, sfx: 75, mute: false, storms: 'on', roamPower: 'off', dRoamClock: true, sens: 100,
   // [EXTRA FEATURE] display options (saved): minimap, key hints, telemetry, mission log, notifications, hide HUD, phone buttons, HUD opacity
   //   [EXTRA FEATURE] UI overhaul: by default ONLY the mission timer shows; H / V shows or hides all the rest at once
   dMap: false, dHints: false, dTelem: false, dLog: false, dNotify: true, dHideHud: false, keepTimer: true, dMobile: true, hudOp: 100,
@@ -1623,6 +1623,7 @@ if ((settings.v || 0) < 2) { if (settings.controls === 'joystick') settings.layo
 if (settings.v < 3) { if (settings.music === 55) settings.music = 35; settings.v = 3; }   // quieter music by default (only if you never changed it)
 if (settings.v < 4) { Object.assign(settings, { dMap: false, dHints: false, dPanel: false, dScore: false, dStatus: false, dTimer: true, dHideHud: false, hudMem: [] }); settings.v = 4; }   // new HUD: timer only by default
 if (settings.v < 5) { settings.markers = settings.beacons === 'off' ? 'off' : 'subtle'; delete settings.beacons; Object.assign(settings, { anim: settings.anim || 'full', padSens: 100, padInvert: false, padRumble: true, padMap: {} }); settings.v = 5; }   // light beams → minimal markers, arm animations, controller settings
+if (settings.v < 6) { settings.roamSpeed = 40; settings.v = 6; }   // one Speed limit for both modes, 40 m/s to start
 // Touch layout (joystick + SCAN + MENU) on Auto = phones/tablets; Desktop / Touch force one layout (e.g. touchscreen laptop, iPad + keyboard)
 const touchUI = () => settings.layout === 'touch' || (settings.layout !== 'desktop' && DEVICE.touchFirst);
 // [EXTRA FEATURE] PHONES / TABLETS: strict graphics-memory budget. iPhone Safari closes a tab that uses too much GPU memory,
@@ -4573,10 +4574,9 @@ const KEYMAP = [
   { group: 'Photo Mode', keys: ['KeyE'], label: 'Long exposure on / off (brings out the stars at night)', photo: true, id: 'lex', run: () => toggleLongExposure() },
   { group: 'Photo Mode', keys: ['Drag', 'Wheel'], label: 'Orbit the rover · zoom' },
   { group: 'Photo Mode', keys: ['Escape'], label: 'Leave Photo Mode (opens from Pause → More → Photo Mode)' },
-  // ---- Free Roam
-  { group: 'Free Roam', keys: ['BracketLeft', 'BracketRight'], label: 'Lower / raise your speed limit',
+  // ---- Driving: speed limit (both modes)
+  { group: 'Driving', keys: ['BracketLeft', 'BracketRight'], label: 'Lower / raise your speed limit',
     run: (code) => {
-      if (isMission()) { toast('SPEED LIMIT', 'Mission Mode uses a fixed top speed (22 mph · ' + DRIVE.maxSpeed + ' m/s)'); return; }
       settings.roamSpeed = clamp(settings.roamSpeed + (code === 'BracketRight' ? ROAM_SPEED.step : -ROAM_SPEED.step), ROAM_SPEED.min, ROAM_SPEED.max); saveSettings();
       toast('SPEED LIMIT', settings.roamSpeed + ' m/s'); } },
 ];
@@ -4761,7 +4761,7 @@ function updateRover(dt, input) {
   const moveSign = Math.abs(rover.speed) > 0.1 ? Math.sign(rover.speed) : (input.throttle || 1);
   rover.dirSlope = slope * moveSign;
   // top speed for the current ground
-  let maxS = topSpeed() * clamp(1 - rover.dirSlope * 1.4, 0.55, 1.25);   // [NAVIGATION] Free Roam uses the player's speed limit
+  let maxS = topSpeed() * clamp(1 - rover.dirSlope * 1.4, 0.55, 1.25);   // [NAVIGATION] uses the player's Speed limit
   if (game.inSand) maxS = isMission() ? Math.min(maxS * 0.5, topSpeed() * 0.5) : maxS * 0.8;   // [HAZARD] Mission: deep sand = hard 50 % cap · Free Roam: just a little slower (physics, no hazard)
   if (game.battery <= 0) maxS = 1.2; else if (game.battery < POWER.lowLevel) maxS *= 0.6;
   // accelerate / brake / coast
@@ -7134,7 +7134,7 @@ function mapPlan(wx, wz, sx, sy, title) {
   mapView.preview = path; mapView.goal = path ? { x: wx, z: wz } : null;
   let len = 0; if (path) for (let i = 1; i < path.length; i++) len += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
   showMapCard(path
-    ? `<div class="eyebrow">AUTONAV · ROUTE PREVIEW</div><h4>${title || 'Waypoint'}</h4><div class="r"><span>ROUTE LENGTH</span><span>${Math.round(len)} m</span></div><div class="r"><span>EST. DRIVE</span><span>${fmtTime(len / DRIVE.maxSpeed * 1.15)}</span></div><p>A* found a safe path around steep slopes, boulders and the H1 hazard. Hidden soft ground is unknown to AutoNav.</p><div class="btns"><button class="btn primary small" id="map-go"><kbd>ENTER</kbd>ENGAGE</button><button class="btn small" id="map-no">CANCEL</button></div>`
+    ? `<div class="eyebrow">AUTONAV · ROUTE PREVIEW</div><h4>${title || 'Waypoint'}</h4><div class="r"><span>ROUTE LENGTH</span><span>${Math.round(len)} m</span></div><div class="r"><span>EST. DRIVE</span><span>${fmtTime(len / topSpeed() * 1.15)}</span></div><p>A* found a safe path around steep slopes, boulders and the H1 hazard. Hidden soft ground is unknown to AutoNav.</p><div class="btns"><button class="btn primary small" id="map-go"><kbd>ENTER</kbd>ENGAGE</button><button class="btn small" id="map-no">CANCEL</button></div>`
     : `<div class="eyebrow" style="color:var(--red)">ROUTE BLOCKED</div><h4>No safe path</h4><p>That spot is too steep or outside the crater. Try somewhere else.</p>`, sx, sy);
   if (path) { $('map-go').onclick = engageMapRoute; $('map-no').onclick = () => { mapView.preview = null; $('map-card').classList.add('hidden'); drawFullMap(); }; }
   drawFullMap();

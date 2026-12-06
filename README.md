@@ -38,6 +38,7 @@ Runs in the browser on computers, Chromebooks, phones and tablets. No install, n
 | Q | Take a photo (Rover Cam / Photo Mode) |
 | J · T · Tab · O | Codex · telemetry · mission log · mission panel |
 | H / V | Hide / show the HUD |
+| [ · ] | Lower / raise the speed limit (6–40 m/s, both modes) |
 | Esc / P | Pause menu |
 
 **Touch:** joystick bottom-left, SCAN / ARM buttons appear when useful, everything else is in the ≡ menu. Landscape only.
