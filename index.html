@@ -849,8 +849,23 @@ body.show-hint:not(.touchui) #keyhint{display:block}
   #menu-more .opt.back{grid-column:1 / -1}
   #menu-hsw{top:max(14px,env(safe-area-inset-top,0px))!important;right:max(18px,env(safe-area-inset-right,0px))!important}
 }
-/* very short sideways phones: rover console in 3 columns, so all 11 buttons fit without scrolling */
-@media (max-height: 430px) and (min-width: 600px){ body.touchui #sheet .grid{grid-template-columns:1fr 1fr 1fr!important;column-gap:18px} body.touchui #sheet .tile{padding:8px 4px!important;min-height:42px} body.touchui #sheet .tile:nth-last-child(2){border-bottom:1px solid rgba(255,255,255,.08)!important} }
+/* [EXTRA FEATURE] SIDEWAYS-PHONE HUD (found from a player's phone screenshot): the Mission panel, Telemetry panel, tutorial
+   and joystick all sat in the same left corner and overlapped, and the see-through rover console showed all of it through
+   its glass. Now each has its own place: objectives (list only) top-left, telemetry top-right under the minimap, the
+   tutorial line bottom-centre, and everything behind the console fades out while it is open. */
+@media (max-height: 520px){
+  body.touchui #mpanel{top:calc(50px + env(safe-area-inset-top,0px));left:calc(18px + env(safe-area-inset-left,0px));padding:0 0 0 12px}
+  body.touchui #mpanel .mp-eye,body.touchui #mpanel .mp-title,body.touchui #mpanel .mp-sub,body.touchui #mpanel .mp-loc{display:none!important}
+  body.touchui #mp-list{margin-top:0!important} body.touchui #mp-list li{font-size:12px!important;padding:2px 0!important;gap:9px}
+  body.touchui #telem{left:auto!important;right:calc(14px + env(safe-area-inset-right,0px));top:calc(138px + env(safe-area-inset-top,0px))!important;width:150px!important;font-size:10px!important}
+  body.touchui #telem .r{padding:1px 0}
+  body.touchui #tutor{left:50%!important;top:auto!important;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(46vw,420px);text-align:center;font-size:11.5px}
+  body.touchui #sheet{max-height:88vh;max-height:88dvh;background:rgba(14,16,21,.86)!important}   /* dvh = the part of the screen the browser bars leave free */
+}
+body:has(#sheet.open) #mpanel,body:has(#sheet.open) #telem,body:has(#sheet.open) #tutor,body:has(#sheet.open) #toasts,
+body:has(#sheet.open) #statusbar,body:has(#sheet.open) #mission-log{opacity:0!important;pointer-events:none;transition:opacity .2s}
+/* short sideways phones: rover console in 3 columns, so all 11 buttons fit without scrolling */
+@media (max-height: 520px) and (min-width: 600px){ body.touchui #sheet .grid{grid-template-columns:1fr 1fr 1fr!important;column-gap:18px} body.touchui #sheet .tile{padding:8px 4px!important;min-height:42px} body.touchui #sheet .tile:nth-last-child(2){border-bottom:1px solid rgba(255,255,255,.08)!important} }
 .xclose{display:none}
 body.touchui .xclose{display:flex;align-items:center;justify-content:center;position:fixed;z-index:5;top:max(10px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));
   width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(8,9,12,.55);color:#eef0f2;font-size:18px;line-height:1;padding:0;cursor:pointer}
